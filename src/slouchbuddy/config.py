@@ -22,6 +22,8 @@ def _find_data_root():
 
 DATA_ROOT = _find_data_root()
 
+# These two only drive the plain camera window (`slouchbuddy run`). The koala's notifications
+# (menu bar / card) are paced by the Quiet / Normal / Strict profiles in notify_gate.py.
 BAD_POSTURE_THRESHOLD_SECONDS = 10
 ALERT_COOLDOWN_SECONDS = 120
 

@@ -9,7 +9,7 @@ import time
 
 from slouchbuddy import config
 
-COMMANDS = {"show", "hide", "toggle", "calibrate", "break", "pause", "resume", "quit"}
+COMMANDS = {"show", "hide", "toggle", "calibrate", "break", "pause", "resume", "quit", "reload_settings"}
 
 
 def _dir(base_dir=None):
