@@ -17,6 +17,7 @@ def spawn_dashboard(port=DASHBOARD_PORT):
         [
             sys.executable, "-m", "streamlit", "run", os.path.join(PACKAGE_DIR, "dashboard.py"),
             "--server.headless", "true", "--server.port", str(port),
+            "--server.address", "127.0.0.1",  # this laptop only, not everyone on the Wi-Fi
             "--client.toolbarMode", "minimal",
             "--theme.primaryColor", "#5b9a76",
         ],

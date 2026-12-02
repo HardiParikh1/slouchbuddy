@@ -54,8 +54,9 @@ def _font(px):
         return ImageFont.load_default()
 
 
-def render(mood, t=0.0, size=160, outline_width=None, supersample=SUPERSAMPLE):
-    """Render the koala. `outline_width` is in design units (thicker reads better when tiny)."""
+def render(mood, t=0.0, size=160, outline_width=None, supersample=SUPERSAMPLE, snoozed=False):
+    """Render the koala. `outline_width` is in design units (thicker reads better when tiny).
+    `snoozed` floats "Z z z" over the koala (used while notifications are snoozed)."""
     big = size >= 96
     ow = outline_width or (6 if big else 12)
     n = size * supersample
@@ -156,7 +157,7 @@ def render(mood, t=0.0, size=160, outline_width=None, supersample=SUPERSAMPLE):
                   width=max(1, int(px(4))))
     elif mood == SLOUCHING and big:  # a lazy little "~" drifting up
         d.text((px(318), px(70 + math.sin(t * 2) * 6)), "~", fill=OUTLINE, font=_font(px(46)))
-    elif mood == SLEEPING and big:
+    elif mood == SLEEPING and big and not snoozed:
         for i in range(3):
             phase = (t * 0.7 + i * 0.33) % 1
             d.text((px(292 + i * 24), px(110 - phase * 60 - i * 16)), "z", fill=OUTLINE,
@@ -172,16 +173,36 @@ def render(mood, t=0.0, size=160, outline_width=None, supersample=SUPERSAMPLE):
             wob = math.sin(t * 4 + i) * 5
             line(sx, 288, sx + wob, 262, 5)
 
+    if snoozed:
+        _draw_zzz(img, t, px)
+
     return img.resize((size, size), Image.LANCZOS)
 
 
-def icon_frame_paths(mood, cache_dir, size=40):
+# (x, y, size) of the three letters in design units: a small staircase floating up the
+# right side, overlapping the koala's ear and forehead.
+ZZZ_LETTERS = (("z", 222, 136, 60), ("Z", 270, 84, 78), ("Z", 322, 24, 96))
+
+
+def _draw_zzz(img, t, px):
+    """Bobbing "z Z Z" drawn over the koala; a white halo keeps it readable on the fur."""
+    layer = Image.new("RGBA", img.size, (0, 0, 0, 0))
+    d = ImageDraw.Draw(layer)
+    for i, (letter, x, y, height) in enumerate(ZZZ_LETTERS):
+        bob = math.sin(t * 2.4 - i * 0.9) * 7
+        d.text((px(x), px(y + bob)), letter, fill="#3d6fb4", font=_font(px(height)),
+               stroke_width=max(1, int(px(9))), stroke_fill="white")
+    img.alpha_composite(layer)
+
+
+def icon_frame_paths(mood, cache_dir, size=40, snoozed=False):
     """PNG paths for the looping menu bar animation of `mood` (rendered once, then cached)."""
     os.makedirs(cache_dir, exist_ok=True)
+    tag = "_zzz" if snoozed else ""
     paths = []
     for i in range(FRAMES_PER_MOOD):
-        path = os.path.join(cache_dir, f"koala_v{ART_VERSION}_{mood}_{size}_{i}.png")
+        path = os.path.join(cache_dir, f"koala_v{ART_VERSION}_{mood}{tag}_{size}_{i}.png")
         if not os.path.exists(path):
-            render(mood, t=i * FRAME_SECONDS, size=size).save(path)
+            render(mood, t=i * FRAME_SECONDS, size=size, snoozed=snoozed).save(path)
         paths.append(path)
     return paths

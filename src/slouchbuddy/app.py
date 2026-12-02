@@ -12,15 +12,18 @@ import mediapipe as mp
 
 from slouchbuddy import config
 from slouchbuddy import ipc
+from slouchbuddy import nail_biting
+from slouchbuddy import settings
 from slouchbuddy import ui_overlay as ui
 from slouchbuddy.alert_tracker import BadPostureTracker
 from slouchbuddy.calibration import load_calibration, save_calibration
-from slouchbuddy.notifications import alert_bad_posture
+from slouchbuddy.notifications import alert_bad_posture, send_notification
 from slouchbuddy.pose_detection import PostureDetector
 from slouchbuddy.posture_analyzer import analyze_posture
 from slouchbuddy.session_logger import SessionLogger
 
 mp_pose = mp.solutions.pose
+mp_hands = mp.solutions.hands
 mp_drawing = mp.solutions.drawing_utils
 LANDMARK_SPEC = mp_drawing.DrawingSpec(color=(255, 255, 255), thickness=1, circle_radius=2)
 CONNECTION_SPEC = mp_drawing.DrawingSpec(color=(160, 160, 160), thickness=1)
@@ -36,12 +39,39 @@ def open_camera():
     return cv2.VideoCapture(int(os.environ.get("CAMERA_INDEX", 0)))
 
 
+def open_hands():
+    # The light model, run on every other frame: enough to see a hand reach the mouth.
+    return mp_hands.Hands(static_image_mode=False, max_num_hands=2, model_complexity=0,
+                          min_detection_confidence=0.5, min_tracking_confidence=0.5)
+
+
+def fingers_at_mouth(hands, rgb, pose_landmarks, sensitivity):
+    """Run hand tracking on this frame: are any fingertips at the mouth?"""
+    landmarks = pose_landmarks.landmark
+    point = lambda part: (landmarks[part].x, landmarks[part].y)  # noqa: E731
+    reference = nail_biting.face_reference(
+        point(mp_pose.PoseLandmark.MOUTH_LEFT), point(mp_pose.PoseLandmark.MOUTH_RIGHT),
+        point(mp_pose.PoseLandmark.LEFT_EAR), point(mp_pose.PoseLandmark.RIGHT_EAR),
+    )
+    found = hands.process(rgb).multi_hand_landmarks
+    if not found or reference is None:
+        return False
+    tips = [(hand.landmark[i].x, hand.landmark[i].y) for hand in found for i in nail_biting.FINGERTIPS]
+    return nail_biting.fingers_at_mouth(tips, reference, sensitivity)
+
+
 def main(background=False):
     posture_detector = PostureDetector()
     baseline_metrics = load_calibration()  # None until the user calibrates
     session_logger = SessionLogger()
     tracker = BadPostureTracker()
     last_break_time = time.time()
+
+    user_settings = settings.load()  # re-read when the menu bar sends "reload_settings"
+    nail_tracker = nail_biting.NailBitingTracker()
+    hands = None  # only created while nail-biting watch is on
+    nail_alerts = 0  # counts alerts; the menu bar turns each new one into a notification
+    nail_frame = 0
 
     pose = mp_pose.Pose(
         static_image_mode=False,
@@ -70,6 +100,7 @@ def main(background=False):
                     "calibrated": baseline_metrics is not None,
                     "window_visible": window_visible,
                     "break_overdue": now - last_break_time >= config.BREAK_REMINDER_SECONDS,
+                    "nail_alerts": nail_alerts,
                 }
             )
 
@@ -103,6 +134,8 @@ def main(background=False):
                         paused = True
                     elif command == "resume":
                         paused = False
+                    elif command == "reload_settings":
+                        user_settings = settings.load()
             if quit_requested:
                 break
 
@@ -135,7 +168,8 @@ def main(background=False):
             frame = cv2.flip(frame, 1)  # mirror view
 
             # OpenCV frames are BGR; MediaPipe expects RGB.
-            results = pose.process(cv2.cvtColor(frame, cv2.COLOR_BGR2RGB))
+            rgb = cv2.cvtColor(frame, cv2.COLOR_BGR2RGB)
+            results = pose.process(rgb)
 
             current_metrics = None
             if results.pose_landmarks:
@@ -149,6 +183,25 @@ def main(background=False):
                         landmark_drawing_spec=LANDMARK_SPEC,
                         connection_drawing_spec=CONNECTION_SPEC,
                     )
+
+            # Nail-biting watch (beta, opt-in): needs no calibration, only the face in view.
+            if user_settings.get("nails_enabled"):
+                if hands is None:
+                    hands = open_hands()
+                nail_frame += 1
+                if nail_frame % 2 == 0:
+                    near = bool(results.pose_landmarks) and fingers_at_mouth(
+                        hands, rgb, results.pose_landmarks, nail_biting.DEFAULT_SENSITIVITY,
+                    )
+                    nail_tracker.repeat_seconds = nail_biting.repeat_seconds_for(user_settings.get("nails_habit"))
+                    if nail_tracker.update(near):
+                        nail_alerts += 1
+                        if not background:
+                            send_notification("Slouchbuddy", "Fingers at your mouth. Hands down!")
+            elif hands is not None:
+                hands.close()
+                hands = None
+                nail_tracker.reset()
 
             if calibrate_requested and current_metrics:
                 baseline_metrics = current_metrics
@@ -216,6 +269,8 @@ def main(background=False):
     finally:
         if cap is not None:
             cap.release()
+        if hands is not None:
+            hands.close()
         pose.close()
         session_logger.close()
         cv2.destroyAllWindows()

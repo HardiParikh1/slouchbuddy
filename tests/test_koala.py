@@ -35,3 +35,17 @@ def test_icon_frames_are_cached(tmp_path):
     m1 = os.path.getmtime(first_mtime)
     koala.icon_frame_paths("happy", str(tmp_path), size=24)
     assert os.path.getmtime(first_mtime) == m1
+
+
+@pytest.mark.parametrize("mood", koala.MOODS)
+def test_snoozed_koala_has_zzz_drawn_over_it(mood):
+    plain = koala.render(mood, t=0.7, size=64)
+    snoozed = koala.render(mood, t=0.7, size=64, snoozed=True)
+    assert ImageChops.difference(plain, snoozed).getbbox() is not None
+    assert snoozed.getchannel("A").getpixel((0, 0)) == 0
+
+
+def test_snoozed_icon_frames_are_cached_separately(tmp_path):
+    normal = koala.icon_frame_paths("happy", str(tmp_path), size=24)
+    zzz = koala.icon_frame_paths("happy", str(tmp_path), size=24, snoozed=True)
+    assert set(normal).isdisjoint(zzz) and all("zzz" in p for p in zzz)
