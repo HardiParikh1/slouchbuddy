@@ -180,6 +180,15 @@ class FocusSession:
         return max(0.0, self._focus_total - self.focus_remaining) if self.state == FOCUS else 0.0
 
     @property
+    def focus_total(self):
+        """Length of the running focus session (including any extra minutes)."""
+        return self._focus_total or self.focus_seconds
+
+    @property
+    def break_total(self):
+        return self._break_total or self.break_seconds
+
+    @property
     def break_remaining(self):
         return max(0.0, self._break_total - self._away_seconds) if self.state == BREAK else 0.0
 

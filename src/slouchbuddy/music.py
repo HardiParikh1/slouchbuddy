@@ -64,13 +64,13 @@ def wanted_choice(focus_state, saved):
     return None if key == "off" else key
 
 
-def list_tracks(folder):
-    """Audio files in `folder` (and its subfolders), sorted. Empty if the folder is missing."""
+def list_tracks(folder, extensions=AUDIO_EXTENSIONS):
+    """Playable audio files in `folder` (and its subfolders), sorted. Empty if the folder is missing."""
     found = []
     if folder and os.path.isdir(folder):
         for root, _dirs, files in os.walk(folder):
             found += [os.path.join(root, f) for f in files
-                      if f.lower().endswith(AUDIO_EXTENSIONS) and not f.startswith(".")]
+                      if f.lower().endswith(tuple(extensions)) and not f.startswith(".")]
     return sorted(found)
 
 
@@ -86,6 +86,8 @@ def choose_folder():
 
 class NSSoundBackend:
     """Plays files with macOS's NSSound (mp3, m4a, wav, aiff... anything macOS can play)."""
+
+    extensions = AUDIO_EXTENSIONS
 
     def open(self, path, loop):
         from AppKit import NSSound
@@ -118,6 +120,7 @@ class MusicController:
     def __init__(self, backend, cache_dir, volume=DEFAULT_VOLUME, folder="", clock=time.monotonic,
                  rng=None, generate=music_gen.ensure_track, threaded=True):
         self._backend = backend
+        self._extensions = getattr(backend, "extensions", AUDIO_EXTENSIONS)  # what this player can decode
         self._cache_dir = cache_dir
         self._clock = clock
         self._rng = rng or random.Random()
@@ -181,7 +184,7 @@ class MusicController:
     def _open_next_folder_track(self):
         """Load and start the next playable track of the folder. False if there is none."""
         if not self._queue:
-            self._queue = list_tracks(self.folder)
+            self._queue = list_tracks(self.folder, self._extensions)
             self._rng.shuffle(self._queue)
         attempts = len(self._queue)
         for _ in range(attempts):
@@ -256,4 +259,4 @@ class MusicController:
             if self.target in self._failed:
                 return f"♪ {label}: couldn't be made"
             return f"♪ Preparing {label}…"
-        return f"♪ {label}: no songs found" if not list_tracks(self.folder) else f"♪ {label}: starting…"
+        return f"♪ {label}: no songs found" if not list_tracks(self.folder, self._extensions) else f"♪ {label}: starting…"
