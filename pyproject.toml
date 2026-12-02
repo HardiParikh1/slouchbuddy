@@ -25,6 +25,7 @@ dependencies = [
     "plotly>=5.18",
     "streamlit>=1.30",
     "sounddevice>=0.4",
+    "soundfile>=0.12",  # reads mp3/flac/ogg for the music folder on Windows and Linux
     "plyer>=2.1",
     "rumps>=0.4; sys_platform == 'darwin'",
 ]
