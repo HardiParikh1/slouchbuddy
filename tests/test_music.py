@@ -1,3 +1,4 @@
+import os
 import random
 
 from slouchbuddy import music
@@ -163,7 +164,7 @@ def test_list_tracks_keeps_audio_only(tmp_path):
     folder = make_folder(tmp_path, ["a.mp3", "b.M4A", "notes.txt", ".hidden.mp3", "c.wav"])
     (tmp_path / "sub").mkdir()
     (tmp_path / "sub" / "d.flac").write_bytes(b"x")
-    names = [p.split(folder + "/")[1] for p in list_tracks(folder)]
+    names = [os.path.relpath(p, folder).replace(os.sep, "/") for p in list_tracks(folder)]
     assert names == ["a.mp3", "b.M4A", "c.wav", "sub/d.flac"]
     assert list_tracks("/definitely/not/here") == [] and list_tracks("") == []
 
