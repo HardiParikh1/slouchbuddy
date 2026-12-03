@@ -62,7 +62,7 @@ On macOS the koala lives **only in the menu bar**, animated next to your live sc
 
 On Windows and Linux there's no menu bar koala, so `slouchbuddy` opens a small koala card in the top-right corner of your screen instead (drag it anywhere, right-click for the same menu, including every option in [Menu features](#menu-features)).
 
-The koala is drawn entirely in code ([`koala.py`](https://github.com/HardiParikh1/slouchbuddy/blob/main/src/slouchbuddy/koala.py)), so there are no image assets, and its personality is a small, tested state machine ([`buddy_brain.py`](https://github.com/HardiParikh1/slouchbuddy/blob/main/src/slouchbuddy/buddy_brain.py)): it waits before commenting, doesn't repeat itself, and only praises a recovery that was worth praising.
+Its behaviour is explained in [How it works](docs/ARCHITECTURE.md).
 
 ### Menu features
 
@@ -78,13 +78,13 @@ Everything here lives in the koala's menu (the menu bar on macOS, a right-click 
 
 A single good reading doesn't end a slouch (posture has to stay good for 10 seconds), and the koala only cheers after a warning you actually saw, at most once every 20 minutes on Normal. **Snooze** silences notifications and chimes for 15 minutes, 30 minutes, 1 hour or until 8 am tomorrow; your posture is still tracked and logged, and the koala wears a "Zzz" until it ends.
 
-**Focus sessions.** Choose **Start focus session** (calibrate first, so the camera can tell an empty chair from you). Pick the focus length (25, 30, 45, 60 or 90 minutes, or any number from 1 to 240 with *Custom*) and the break length (5, 10, 15, 20 or custom). When focus ends you get a notification and a chime; the break clock then runs **only while the camera sees an empty chair** (it has to look empty for about 10 seconds to count as you leaving). If you're still sitting there, the koala checks in a minute and a half later, then every few minutes. You can skip the break, stop the session or add 5 minutes of focus, and a toggle starts the next session automatically after a break (off by default). Posture alerts and water reminders stay quiet during a break. The timer can **count down** (time left) or **count up** (time so far out of the total), and can be hidden from the menu bar (on Windows/Linux it shows on a small row under the koala); the koala menu always shows it.
+**Focus sessions.** Choose **Start focus session** (calibrate first). Pick the focus length (25, 30, 45, 60, 90 minutes or any custom 1-240) and the break length (5, 10, 15, 20 or custom). When focus ends you get a notification and a chime. The break clock then runs **only while the camera sees an empty chair**, so you really have to step away. You can skip the break, stop the session, add 5 minutes, or turn on auto-start for the next session (off by default). The timer can count down or count up, and can be shown in the menu bar or hidden (on Windows/Linux it sits under the koala).
 
-**Music.** Choose a sound for focus and another for breaks: lo-fi chill, soft jazz chords, gentle piano, an ambient pad, rain, brown noise, silence, or **My music folder** (shuffled: mp3, m4a, wav and more on macOS; mp3, flac, ogg, wav and aiff on Windows and Linux). The built-in sounds are synthesized in code ([`music_gen.py`](https://github.com/HardiParikh1/slouchbuddy/blob/main/src/slouchbuddy/music_gen.py)) as seamless 64-second loops, rendered once on first use and cached, so there are no recordings to license. Music fades in and out, has a volume setting and an on/off switch, and **Play music now** lets you try a sound outside a session. It plays through a separate path from the alert chime, so alerts never cut it off. On macOS it uses the built-in sound player; on Windows and Linux it streams through `sounddevice`.
+**Music.** Pick one sound for focus and another for breaks: lo-fi, soft jazz chords, piano, ambient, rain, brown noise, silence, or **My music folder** (shuffled; mp3, m4a, wav and more on macOS; mp3, flac, ogg, wav and aiff on Windows/Linux). The built-in sounds are generated in code, so there is nothing to download or license. Volume and an on/off switch are in the menu, and **Play music now** lets you try a sound outside a session.
 
 **Water.** A reminder every 30, 45, 60 or 90 minutes. The timer only runs while the camera sees you at your desk (away, paused or asleep doesn't count), and **I drank water** restarts it and adds to today's glass count.
 
-**Nail biting (beta).** Off until you switch it on. It then runs MediaPipe hand tracking and notices when your fingertips stay at your mouth for about two seconds (distance is measured relative to your head, so it works at any distance from the camera). If your hand doesn't come down you're reminded again, as often as your habit needs: **low** every 45 seconds, **medium** every 15, **high** every 5. It detects *fingers at the mouth*, not biting itself, so eating, drinking or resting your chin on your hand can set it off. It needs no calibration, and nothing leaves your machine.
+**Nail biting (beta).** Off until you switch it on. It notices fingertips staying at your mouth for about two seconds and reminds you again while your hand stays up: **low** habit every 45 seconds, **medium** every 15, **high** every 5. It detects fingers at the mouth, not biting, so eating or resting your chin on your hand can trigger it. No calibration needed, and nothing leaves your machine.
 
 ### The dashboard
 
@@ -100,7 +100,7 @@ Alerts play a soft two-note chime. Hear the options with `slouchbuddy test-sound
 
 ### Windows and Linux
 
-Everything works on all three platforms: the monitor, the dashboard and every option in [Menu features](#menu-features). The only difference is the front end: macOS has the menu bar koala, while Windows and Linux get the koala card in the top-right corner. On the card, messages appear in the speech bubble (with the chime) instead of as system notifications, the focus timer shows on a small row under the koala, and snooze puts the "Zzz" over the koala. The shared logic lives in [`coordinator.py`](https://github.com/HardiParikh1/slouchbuddy/blob/main/src/slouchbuddy/coordinator.py), so the card and the menu bar are two thin front ends over the same behaviour. `install-login` registers startup via the registry (Windows) or an autostart entry (Linux). macOS is where it's developed and used daily; CI runs the tests on all three systems, but the Windows and Linux camera, window, dialog and audio behaviour (including the new music player and the card's menus) is untested on real machines, so bug reports are very welcome.
+Everything works on all three platforms; the only difference is the front end. macOS has the menu bar koala. Windows and Linux get the koala card in the top-right corner, where messages appear in a speech bubble (with the chime) instead of system notifications, the focus timer sits under the koala, and snooze shows the "Zzz". `install-login` registers startup on each OS. macOS is where it is developed and used daily; CI tests all three, but Windows and Linux are untested on real machines, so bug reports are welcome.
 
 ### Where data is stored
 
@@ -108,57 +108,7 @@ Calibration, session logs, your menu settings (`settings.json`) and the generate
 
 ## How it works
 
-```
-webcam frame -> MediaPipe Pose (33 landmarks) -> PostureDetector (metrics)
-             -> analyze_posture(current, baseline) -> status + score
-             -> BadPostureTracker (sustained-bad + cooldown) -> chime
-             -> status file -> koala (menu bar / card) -> BuddyBrain -> mood + comment
-             -> NotificationGate (spacing, snooze) -> notification + chime
-             -> SessionLogger (CSV) -> dashboard
-
-webcam frame -> MediaPipe Hands (only if nail-biting watch is on) -> fingers at the mouth?
-             -> NailBitingTracker -> alert counter in the status file -> menu bar -> gate
-
-status file (no_pose = empty chair) -> Coordinator -> FocusSession (focus / break / away time)
-                                                   -> WaterReminder, NotificationGate, BuddyBrain
-                                                   -> MusicController (what to play, fades)
-                                                   -> front end (menu bar or card) draws a Frame
-                                       music -> macOS sound player / sounddevice (Windows, Linux)
-```
-
-The camera runs in a background process; the menu bar app and the koala card are thin front ends that read its status and send it commands (calibrate, pause, ...) through small files ([`ipc.py`](https://github.com/HardiParikh1/slouchbuddy/blob/main/src/slouchbuddy/ipc.py)).
-
-| Module | Responsibility |
-| --- | --- |
-| `pose_detection.py` | Turns landmarks into normalized metrics (shoulder imbalance, head offset, tilt, mouth width, head-above-shoulders) |
-| `posture_analyzer.py` | Compares metrics to the calibrated baseline; produces the status and weighted score |
-| `alert_tracker.py` | Pure state machine for "bad for N seconds" plus alert cooldown (injectable clock) |
-| `app.py` | The camera loop; runs in the foreground or hidden in the background |
-| `koala.py` | Draws the animated koala (Pillow): six moods shared by the menu bar, the card and the dashboard |
-| `buddy_brain.py` | The koala's personality: monitor status in, mood and comment out |
-| `menubar.py` / `buddy.py` | The macOS menu bar app and the tkinter koala card (with the full right-click menu) |
-| `ipc.py` / `launcher.py` | File-based status and commands; helpers that start the monitor and dashboard |
-| `notifications.py` | Desktop notifications and the alert chime |
-| `coordinator.py` | Platform-neutral behaviour behind the Windows/Linux card: status in, messages, sessions, music and every menu choice out |
-| `audio_backend.py` | Music playback for Windows and Linux (`sounddevice`, plus `soundfile` for mp3/flac/ogg) |
-| `notify_gate.py` | The notification gatekeeper: Quiet/Normal/Strict spacing and snooze |
-| `settings.py` / `dialogs.py` | The saved menu choices (JSON) and small native dialogs |
-| `focus_session.py` | Focus/break state machine with the empty-chair break check and count-up/down display |
-| `water_reminder.py` | Desk-time water timer and the daily glass count |
-| `music.py` / `music_gen.py` | What should be playing and how (fades, folder shuffle); the generated sounds |
-| `nail_biting.py` | Fingers-at-the-mouth geometry and the habit-based alert timing |
-| `calibration.py` / `session_logger.py` | JSON baseline and CSV session persistence |
-| `dashboard*.py` | Streamlit analytics, theme and artwork |
-| `launch_agent.py` / `cli.py` | Start-at-login on each OS and the `slouchbuddy` command |
-
-Design notes:
-
-- Metrics are compared against *your* baseline rather than fixed angles, because a laptop camera's height and tilt change what "upright" looks like in the frame.
-- Each score factor starts losing points only once it crosses its threshold and bottoms out at 2x the threshold, so small natural movement doesn't tank the score.
-- Anything with timing or decisions (alerts, the notification gate, focus sessions, the water timer, music fades, nail-biting timing, the koala's mood, wake detection, dashboard aggregation) is a pure function or state machine with an injectable clock, so it's unit-tested without a camera, a display or speakers.
-- Notifications never bypass the gatekeeper: one place decides spacing and snooze, so adding a new reminder can't make the koala chattier by accident.
-- The generated music uses frequency-domain noise shaping and whole-cycle tones so every loop is seamless, and the sounds are deterministic.
-- All thresholds live in [`config.py`](https://github.com/HardiParikh1/slouchbuddy/blob/main/src/slouchbuddy/config.py).
+The camera runs in a background process and the koala reads its status from small files, so the camera, the menu bar and the dashboard stay independent. The pipeline, module table and design notes are in [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
 
 ## Tests
 
@@ -167,7 +117,7 @@ pip install -r requirements-dev.txt   # lightweight: no camera or MediaPipe need
 pytest
 ```
 
-The suite (250+ tests) covers the analyzer and scoring, the alert tracker, the notification gate and snooze, the koala's behaviour and rendering, focus sessions, the water timer, the music engine, the audio backend and generated sounds, the coordinator, nail-biting detection logic, the menu bar wiring, the IPC channel, calibration and session persistence, the alert sound, the CLI and login items, and the dashboard's aggregation and artwork. CI runs it on Linux, Windows and macOS, and builds the package.
+250+ tests cover the analyzer, alerts, notification gate, focus sessions, music, coordinator, IPC, CLI and dashboard logic, and run in CI on Linux, Windows and macOS.
 
 ## Limitations
 
@@ -177,7 +127,6 @@ The suite (250+ tests) covers the analyzer and scoring, the alert tracker, the n
 - Focus sessions need calibration, and the "empty chair" check relies on the pose tracker not seeing anyone; someone else walking past, or you standing just out of frame, can look the same.
 - Nail-biting detection is a beta: it sees fingers near the mouth, not biting, and its distance threshold is a hand-tuned default.
 - The built-in music is simple generated loops (a chord progression, not a band). For real jazz or anything else, point it at your own music folder.
-- On Windows and Linux, system notifications aren't used by the card (it shows a speech bubble), `.m4a` music files aren't supported (use mp3, flac, ogg or wav), and the card's dialogs and audio haven't been tried on real machines yet.
 
 ## Tech stack
 
